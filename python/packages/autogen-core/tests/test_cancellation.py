@@ -17,6 +17,27 @@ from autogen_core import (
 class MessageType: ...
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cancel_before_linking", [False, True])
+async def test_cancel_linked_future_from_worker_thread(cancel_before_linking: bool) -> None:
+    loop = asyncio.get_running_loop()
+    loop.set_debug(True)
+    token = CancellationToken()
+    future = loop.create_future()
+    completed = asyncio.Event()
+    future.add_done_callback(lambda _: completed.set())
+
+    if cancel_before_linking:
+        token.cancel()
+        await asyncio.to_thread(token.link_future, future)
+    else:
+        token.link_future(future)
+        await asyncio.to_thread(token.cancel)
+
+    await asyncio.wait_for(completed.wait(), timeout=1)
+    assert future.cancelled()
+
+
 # Note for future reader:
 # To do cancellation, only the token should be interacted with as a user
 # If you cancel a future, it may not work as you expect.
